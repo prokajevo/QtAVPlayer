@@ -143,6 +143,7 @@ Q_SIGNALS:
     void videoCodecOptionsChanged(const QMap<QString, QString> &opts);
 
     void videoFrame(const QAVVideoFrame &frame);
+    void decodedVideoFrame(const QAVVideoFrame &frame);
     void audioFrame(const QAVAudioFrame &frame);
     void subtitleFrame(const QAVSubtitleFrame &frame);
 

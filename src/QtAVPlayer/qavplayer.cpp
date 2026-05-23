@@ -717,8 +717,11 @@ void QAVPlayerPrivate::doPlayStep(
 
     // 2. Filter decoded frame
     QList<QAVFrame> filteredFrames;
-    if (decodedFrame)
+    if (decodedFrame) {
+        if (queue.mediaType() == AVMEDIA_TYPE_VIDEO)
+            Q_EMIT q_ptr->decodedVideoFrame(QAVVideoFrame(decodedFrame));
         ret = filters.write(queue.mediaType(), decodedFrame);
+    }
     if (ret >= 0 || ret == AVERROR(EAGAIN))
         ret = filters.read(queue.mediaType(), decodedFrame, filteredFrames);
     if (ret < 0 && ret != AVERROR(EAGAIN)) {
