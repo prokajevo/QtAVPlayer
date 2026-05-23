@@ -245,12 +245,13 @@ public:
     QVideoFrame::MapMode mapMode() const override { return m_mode; }
 
     quint64 textureHandle(int plane) const override
-#else
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-    QVideoFrameFormat format() const override { return m_videoFormat; }
-#endif
+#elif QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
     quint64 textureHandle(QRhi*, int plane) const override
-#endif // #if QT_VERSION < QT_VERSION_CHECK(6, 7, 2)
+#else
+    QVideoFrameFormat format() const override { return m_videoFormat; }
+    // Qt 6.8+: QVideoFrameTexturesHandles::textureHandle(QRhi&, int) — non-const, reference
+    quint64 textureHandle(QRhi &, int plane) override
+#endif
     {
         if (m_textures.isNull())
             const_cast<PlanarVideoBuffer *>(this)->m_textures = m_frame.handle(m_rhi);
@@ -294,7 +295,16 @@ public:
     }
     void unmap() override { m_mode = QVideoFrame::NotMapped; }
 
-#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    // Qt 6.8+ signature: takes QRhi& and old textures unique_ptr reference
+    QVideoFrameTexturesUPtr mapTextures(QRhi &rhi, QVideoFrameTexturesUPtr & /*oldTextures*/) override
+    {
+        m_rhi = &rhi;
+        if (m_textures.isNull())
+            m_textures = m_frame.handle(m_rhi);
+        return nullptr;
+    }
+#elif QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
     std::unique_ptr<QVideoFrameTextures> mapTextures(QRhi *rhi) override
     {
         m_rhi = rhi;
@@ -302,7 +312,9 @@ public:
             m_textures = m_frame.handle(m_rhi);
         return nullptr;
     }
+#endif
 
+#if QT_VERSION >= QT_VERSION_CHECK(6, 4, 0)
     static QVideoFrameFormat::ColorSpace colorSpace(const AVFrame *frame)
     {
         switch (frame->colorspace) {
