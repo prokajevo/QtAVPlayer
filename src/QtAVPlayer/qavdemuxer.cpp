@@ -46,11 +46,15 @@ extern "C" {
 #include <QMutexLocker>
 #include <atomic>
 #include <QDebug>
+#include <cstdint>
 
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavdevice/avdevice.h>
 #include <libavcodec/avcodec.h>
+#include <libavutil/buffer.h>
+#include <libavutil/dict.h>
+#include <libavutil/version.h>
 #if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(59, 0, 0)
 #include <libavcodec/bsf.h>
 #endif
@@ -59,6 +63,15 @@ extern "C" {
 QT_BEGIN_NAMESPACE
 
 namespace {
+
+#if LIBAVUTIL_VERSION_MAJOR >= 60
+struct QAVPacketFrameMetadata
+{
+    uint32_t magic = 0x51415650; // "QAVP"
+    int64_t pos = -1;
+    int size = 0;
+};
+#endif
 
 struct QAVDictionaryHolder
 {
@@ -727,6 +740,19 @@ void QAVDemuxer::decode(const QAVPacket &pkt, QList<QAVFrame> &frames) const
             int received = frame.receive();
             if (received < 0)
                 break;
+#if LIBAVUTIL_VERSION_MAJOR >= 60
+            if (pkt.packet() && frame.frame() && !frame.frame()->opaque_ref) {
+                AVBufferRef *metadata = av_buffer_alloc(sizeof(QAVPacketFrameMetadata));
+                if (metadata) {
+                    auto *data = reinterpret_cast<QAVPacketFrameMetadata*>(metadata->data);
+                    data->pos = pkt.packet()->pos;
+                    data->size = pkt.packet()->size;
+                    frame.frame()->opaque_ref = metadata;
+                }
+                av_dict_set_int(&frame.frame()->metadata, "qav.packet.pos", pkt.packet()->pos, 0);
+                av_dict_set_int(&frame.frame()->metadata, "qav.packet.size", pkt.packet()->size, 0);
+            }
+#endif
             frames.push_back(frame);
         }
     } while (sent == AVERROR(EAGAIN));
