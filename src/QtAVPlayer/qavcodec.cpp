@@ -66,7 +66,8 @@ bool QAVCodec::open(AVStream *stream, AVDictionary** opts)
     d->avctx->codec_id = d->codec->id;
 
     av_opt_set_int(d->avctx, "refcounted_frames", true, 0);
-    av_opt_set_int(d->avctx, "threads", 1, 0);
+    if (!opts || !*opts || !av_dict_get(*opts, "threads", nullptr, 0))
+        av_opt_set_int(d->avctx, "threads", 1, 0);
     ret = avcodec_open2(d->avctx, d->codec, opts);
     if (ret < 0) {
         qWarning() << "Could not open the codec:" << d->codec->name << ret;
